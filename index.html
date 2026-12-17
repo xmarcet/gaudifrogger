@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Salta, Drac!</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="app">
+    <header class="top">
+      <h1 class="logo">Salta, <span>Drac!</span></h1>
+      <div class="hud">
+        <div class="stat"><small>Punts</small><b id="score">0</b></div>
+        <div class="stat"><small>Rècord</small><b id="best">0</b></div>
+        <div class="stat"><small>Nivell</small><b id="level">1</b></div>
+        <div class="stat"><small>Vides</small><b id="lives" class="lives"></b></div>
+      </div>
+    </header>
+
+    <div class="stage">
+      <canvas id="game" aria-label="Tauler de joc"></canvas>
+
+      <div id="overlay" class="overlay">
+        <div class="card" id="card-title">
+          <h2>Salta, Drac!</h2>
+          <p>Ajuda el drac de trencadís a creuar el trànsit i el mar fins als nínxols de la façana de la Pedrera.</p>
+          <ul>
+            <li>Salta amb les <b>fletxes</b> o <b>WASD</b> (al mòbil, llisca el dit o fes servir els botons).</li>
+            <li>Esquiva taxis, bicis, busos, patinets i tramvies.</li>
+            <li>Al mar, salta sobre barques, golondrines, taules de pàdel i boies. Compte: les boies de trencadís s'enfonsen!</li>
+            <li>Omple els cinc nínxols abans que s'acabi el temps per passar de nivell.</li>
+          </ul>
+          <button id="btn-start" class="btn">Comença</button>
+          <p class="hint">Espai: començar · P: pausa · M: so</p>
+        </div>
+        <div class="card hidden" id="card-over">
+          <h2>Fi de la partida</h2>
+          <p class="big" id="final-score">0 punts</p>
+          <p id="final-note"></p>
+          <button id="btn-again" class="btn">Torna-hi</button>
+          <p class="hint">Espai: tornar a jugar</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="timer" aria-label="Temps"><span id="timebar"></span></div>
+
+    <div class="pad" id="pad">
+      <button data-dir="up" aria-label="Amunt">▲</button>
+      <button data-dir="left" aria-label="Esquerra">◀</button>
+      <button data-dir="down" aria-label="Avall">▼</button>
+      <button data-dir="right" aria-label="Dreta">▶</button>
+    </div>
+
+    <footer class="foot">
+      <button id="btn-mute" class="link">So: activat</button>
+    </footer>
+  </main>
+  <script src="game.js"></script>
+</body>
+</html>
