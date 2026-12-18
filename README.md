@@ -6,7 +6,7 @@ A la versió 2 la càmera va darrere del drac, en perspectiva: la carretera i el
 
 ## Com es juga
 
-- **Fletxes** o **WASD**: saltar una casella. Al mòbil, llisca el dit o fes servir els botons.
+- **Fletxes** o **WASD**: saltar una casella. Al mòbil, llisca el dit cap on vulguis saltar; un toc fa saltar endavant. En vertical, el tauler s'adapta a la pantalla i la càmera segueix el drac.
 - **P** o **Esc**: pausa.
 - **M**: activar o desactivar el so.
 
@@ -33,7 +33,7 @@ Per publicar-lo a internet, activa **GitHub Pages** a *Settings → Pages* d'aqu
 ## Fitxers
 
 - `index.html`: estructura de la pàgina i pantalles d'inici i final.
-- `style.css`: estil (pedra, trencadís, botons tàctils).
+- `style.css`: estil (pedra, trencadís, adaptació al mòbil).
 - `game.js`: tota la lògica i el dibuix del joc, fet amb codi sobre canvas, amb una projecció en perspectiva sense biblioteques externes.
 
 Els vehicles i les embarcacions s'inspiren en els de Barcelona, però no porten logotips ni noms de cap empresa real.

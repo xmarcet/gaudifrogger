@@ -9,13 +9,23 @@
 
 // ---------- Món i càmera ----------
 // Unitats del món: 1 = una casella. x lateral (-6.5 .. 6.5), z cap al fons, y amunt.
-const W = 1200;
-const H = 800;
-const HOR = 175;                 // línia de l'horitzó a la pantalla
+// Dues composicions: horitzontal (com a l'ordinador) i vertical (mòbil dret).
+const LAYOUTS = {
+  landscape: { W: 1200, H: 800, HOR: 175, cols: 13, camH: 4.5 },
+  // en vertical es veuen menys columnes (la càmera segueix el drac de costat)
+  // i la càmera és més alta perquè les files ocupin tota l'alçada
+  portrait: { W: 800, H: 1200, cols: 7.5 },
+};
+let layoutName = '';
+let W = 1200;
+let H = 800;
+let HOR = 175;                   // línia de l'horitzó a la pantalla
 const CAM_BACK = 3.5;            // distància de la càmera darrere el drac
-const F = W * CAM_BACK / 13;     // a la fila del drac hi caben les 13 columnes
-const CAM_H = 4.5;               // alçada de la càmera
+let F = W * CAM_BACK / 13;       // columnes que hi caben a la fila del drac
+let CAM_H = 4.5;                 // alçada de la càmera
 const CAM_MAX_Z = 7.5;           // la càmera no s'acosta més a la façana
+let CAMX_MAX = 0;                // fins on es pot desplaçar la càmera de costat
+let camX = 0;
 
 const START_Z = 0;
 const MEDIAN_Z = 6;
@@ -47,11 +57,35 @@ const LANE_DEFS = [
 // ---------- Canvas ----------
 const canvas = document.getElementById('game');
 const DPR = Math.min(1.5, window.devicePixelRatio || 1);
-canvas.width = W * DPR;
-canvas.height = H * DPR;
 const mainCtx = canvas.getContext('2d');
 let ctx = mainCtx; // les funcions de dibuix fan servir el context actiu
-ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+// ratio = alçada / amplada disponible. En vertical el tauler s'estira fins a omplir la pantalla:
+// l'horitzó i l'alçada de la càmera s'ajusten perquè les files ocupin l'espai de més.
+function applyLayout(name, ratio) {
+  const L = LAYOUTS[name];
+  let h = L.H;
+  if (name === 'portrait') h = Math.round(clamp(L.W * ratio, 1100, 1560) / 10) * 10;
+  const key = name + h;
+  if (key === layoutName) return false;
+  layoutName = key;
+  W = L.W;
+  H = h;
+  F = W * CAM_BACK / L.cols;
+  if (name === 'portrait') {
+    HOR = Math.round(H * 0.2);
+    // la fila del drac queda a un 83 % de l'alçada
+    CAM_H = (H * 0.83 - HOR) * CAM_BACK / F;
+  } else {
+    HOR = L.HOR;
+    CAM_H = L.camH;
+  }
+  CAMX_MAX = Math.max(0, 6.5 - L.cols / 2);
+  camX = clamp(camX, -CAMX_MAX, CAMX_MAX);
+  canvas.width = W * DPR;
+  canvas.height = H * DPR;
+  return true;
+}
 
 function withCtx(g, fn) {
   const old = ctx;
@@ -64,7 +98,7 @@ let camZ = START_Z - CAM_BACK;
 
 function P(x, y, z) {
   const dz = Math.max(0.25, z - camZ);
-  return { x: W / 2 + F * x / dz, y: HOR + F * (CAM_H - y) / dz, s: F / dz, dz };
+  return { x: W / 2 + F * (x - camX) / dz, y: HOR + F * (CAM_H - y) / dz, s: F / dz, dz };
 }
 
 // ---------- Utilitats ----------
@@ -202,7 +236,11 @@ function makePanotTile(seed) {
 const panotTiles = [makePanotTile(1), makePanotTile(2), makePanotTile(3), makePanotTile(4)];
 
 // ---------- Cel i horitzó (pre-dibuixat) ----------
+// Es dibuixa sempre amb la mida horitzontal; en vertical s'escala i s'allarga el cel per dalt.
+const SKY_W = 1200;
+const SKY_HOR = 175;
 function drawSkyInto() {
+  const W = SKY_W, HOR = SKY_HOR;
   const g = ctx.createLinearGradient(0, 0, 0, HOR);
   g.addColorStop(0, '#6fa9db');
   g.addColorStop(0.7, '#b9d6ea');
@@ -273,8 +311,8 @@ function drawSkyInto() {
 }
 
 const skyCanvas = document.createElement('canvas');
-skyCanvas.width = W * DPR;
-skyCanvas.height = (HOR + 2) * DPR;
+skyCanvas.width = SKY_W * DPR;
+skyCanvas.height = (SKY_HOR + 2) * DPR;
 {
   const g = skyCanvas.getContext('2d');
   g.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -493,6 +531,7 @@ function startGame() {
   buildLanes();
   resetPlayer();
   camZ = START_Z - CAM_BACK;
+  camX = 0;
   state = 'playing';
   showOverlay(null);
   sfx('start');
@@ -740,11 +779,12 @@ function drawPanotArea(z0, z1) {
     const yRow = HOR + F * CAM_H / dz;
     if (yRow > H + 80 || yRow < HOR) continue;
     const half = (W / 2) * dz / F + 1;
-    const x0 = Math.floor(-half / T) * T;
-    for (let x = x0; x < half; x += T) {
+    const x0 = Math.floor((camX - half) / T) * T;
+    for (let x = x0; x < camX + half; x += T) {
       const cx = x + T / 2;
-      const sx = W / 2 + F * cx / dz;
-      const a = F / dz, c = -F * cx / (dz * dz), d = -F * CAM_H / (dz * dz);
+      const rx = cx - camX;
+      const sx = W / 2 + F * rx / dz;
+      const a = F / dz, c = -F * rx / (dz * dz), d = -F * CAM_H / (dz * dz);
       ctx.setTransform(DPR * a * k, 0, DPR * c * k, DPR * d * k, DPR * sx, DPR * yRow);
       const ix = Math.round(cx / T), iz = Math.round(cz / T);
       const v = ((ix * 73856093) ^ (iz * 19349663)) & 3;
@@ -762,11 +802,12 @@ function drawSea() {
   g.addColorStop(1, '#17598f');
   ctx.fillStyle = g;
   ctx.fillRect(0, HOR, W, near - HOR);
-  const rg = ctx.createRadialGradient(190, HOR + 8, 2, 190, HOR + 8, 120);
+  const sunX = 190 * W / SKY_W;
+  const rg = ctx.createRadialGradient(sunX, HOR + 8, 2, sunX, HOR + 8, 120);
   rg.addColorStop(0, 'rgba(255,240,200,0.55)');
   rg.addColorStop(1, 'rgba(255,240,200,0)');
   ctx.fillStyle = rg;
-  ctx.fillRect(60, HOR, 260, 60);
+  ctx.fillRect(sunX - 130, HOR, 260, 60);
   for (const w of WAVES) {
     if (w.z - camZ < 0.6) continue;
     const p = P(w.x + Math.sin(clock * 0.7 + w.ph) * 0.18, 0, w.z);
@@ -1167,9 +1208,31 @@ function drawBanner(text, sub) {
   ctx.restore();
 }
 
+function drawSky() {
+  const bandH = (SKY_HOR + 2) * W / SKY_W;
+  const top = HOR + 2 - bandH;
+  if (top > 0) {
+    // en vertical el cel és més alt: s'allarga per dalt amb un blau més intens
+    const g = ctx.createLinearGradient(0, 0, 0, top + 1);
+    g.addColorStop(0, '#3f7fc4');
+    g.addColorStop(1, '#6fa9db');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, top + 1);
+    ctx.fillStyle = 'rgba(255,255,255,0.5)';
+    for (const [x, y, s] of [[0.22, 0.35, 1], [0.7, 0.6, 1.2], [0.9, 0.2, 0.7]]) {
+      for (const [dx, dy, r] of [[0, 0, 26], [24, 6, 20], [-22, 8, 18], [44, 12, 14]]) {
+        ctx.beginPath();
+        ctx.ellipse(x * W + dx * s, y * top + dy * s, r * s * 1.4, r * s * 0.6, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+  ctx.drawImage(skyCanvas, 0, top, W, bandH);
+}
+
 function render() {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  ctx.drawImage(skyCanvas, 0, 0, W, HOR + 2);
+  drawSky();
   drawSea();
 
   // terrassa i façana de la Pedrera
@@ -1243,7 +1306,7 @@ function render() {
 
   if (state === 'dying') drawBanner(bannerText);
   else if (state === 'levelup') drawBanner(bannerText, 'Ara tot va més de pressa...');
-  else if (state === 'paused') drawBanner('Pausa', 'Prem P per continuar');
+  else if (state === 'paused') drawBanner('Pausa', IS_TOUCH ? 'Toca la pantalla per continuar' : 'Prem P per continuar');
 }
 
 // ---------- HUD ----------
@@ -1257,7 +1320,10 @@ const el = {
   cardTitle: document.getElementById('card-title'),
   cardOver: document.getElementById('card-over'),
   mute: document.getElementById('btn-mute'),
+  pause: document.getElementById('btn-pause'),
 };
+const IS_TOUCH = window.matchMedia('(pointer: coarse)').matches;
+document.body.classList.toggle('touch', IS_TOUCH);
 const hudCache = {};
 
 function setText(key, node, value) {
@@ -1283,6 +1349,7 @@ function updateHud() {
   const pct = clamp(timeLeft / TIME_LIMIT, 0, 1) * 100;
   el.timebar.style.width = pct.toFixed(1) + '%';
   el.timebar.classList.toggle('low', timeLeft < 8);
+  setText('pause', el.pause, state === 'paused' ? 'Continua' : 'Pausa');
 }
 
 function showOverlay(which) {
@@ -1364,33 +1431,62 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-let touchStart = null;
-canvas.addEventListener('touchstart', (e) => {
+// Pantalla tàctil: lliscar el dit fa saltar cap a aquella banda; un toc fa saltar endavant.
+// Funciona a tota la pantalla mentre es juga (no cal encertar el tauler).
+const SWIPE_MIN = 24; // píxels
+let touch = null;
+
+function swipeDir(dx, dy) {
+  if (Math.abs(dx) > Math.abs(dy)) return dx > 0 ? 'right' : 'left';
+  return dy > 0 ? 'down' : 'up';
+}
+function findTouch(list) {
+  for (const t of list) if (touch && t.identifier === touch.id) return t;
+  return null;
+}
+function inGame() {
+  return state === 'playing' || state === 'dying' || state === 'levelup' || state === 'paused';
+}
+
+document.addEventListener('touchstart', (e) => {
+  if (!inGame() || touch) return;
+  if (e.target.closest && e.target.closest('button')) return;
   const t = e.changedTouches[0];
-  touchStart = { x: t.clientX, y: t.clientY };
+  touch = { id: t.identifier, x: t.clientX, y: t.clientY, done: false };
   e.preventDefault();
-}, { passive: false });
-canvas.addEventListener('touchend', (e) => {
-  if (!touchStart) return;
-  const t = e.changedTouches[0];
-  const dx = t.clientX - touchStart.x, dy = t.clientY - touchStart.y;
-  touchStart = null;
-  e.preventDefault();
-  if (Math.max(Math.abs(dx), Math.abs(dy)) < 20) { input('up'); return; }
-  if (Math.abs(dx) > Math.abs(dy)) input(dx > 0 ? 'right' : 'left');
-  else input(dy > 0 ? 'down' : 'up');
 }, { passive: false });
 
-document.querySelectorAll('#pad button').forEach((b) => {
-  b.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    input(b.dataset.dir);
-  });
-});
+document.addEventListener('touchmove', (e) => {
+  if (!touch) return;
+  e.preventDefault();
+  const t = findTouch(e.changedTouches);
+  if (!t || touch.done || state === 'paused') return;
+  const dx = t.clientX - touch.x, dy = t.clientY - touch.y;
+  if (Math.hypot(dx, dy) >= SWIPE_MIN) {
+    // el salt surt quan el dit encara es mou: resposta més ràpida
+    touch.done = true;
+    input(swipeDir(dx, dy));
+  }
+}, { passive: false });
+
+document.addEventListener('touchend', (e) => {
+  const t = findTouch(e.changedTouches);
+  if (!t) return;
+  e.preventDefault();
+  const done = touch.done;
+  const dx = t.clientX - touch.x, dy = t.clientY - touch.y;
+  touch = null;
+  if (state === 'paused') { togglePause(); return; }
+  if (done) return;
+  input(Math.hypot(dx, dy) >= SWIPE_MIN ? swipeDir(dx, dy) : 'up');
+}, { passive: false });
+
+document.addEventListener('touchcancel', () => { touch = null; });
 
 document.getElementById('btn-start').addEventListener('click', startGame);
 document.getElementById('btn-again').addEventListener('click', startGame);
 el.mute.addEventListener('click', toggleMute);
+el.pause.addEventListener('click', togglePause);
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && state === 'playing') togglePause();
@@ -1400,6 +1496,8 @@ document.addEventListener('visibilitychange', () => {
 function updateCamera(dt) {
   const target = clamp(visualZ() - CAM_BACK, START_Z - CAM_BACK, CAM_MAX_Z);
   camZ += (target - camZ) * Math.min(1, dt * 5);
+  const targetX = clamp(player.x, -CAMX_MAX, CAMX_MAX);
+  camX += (targetX - camX) * Math.min(1, dt * 6);
 }
 
 function update(dt) {
@@ -1466,8 +1564,38 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
+// ---------- Mida de la pantalla ----------
+// Vertical si la finestra és més alta que ampla. El tauler s'ajusta perquè hi càpiga sencer.
+const stageEl = document.querySelector('.stage');
+const appEl = document.querySelector('.app');
+const timerEl = document.querySelector('.timer');
+
+function fitStage() {
+  const name = window.innerHeight > window.innerWidth * 1.05 ? 'portrait' : 'landscape';
+  document.body.classList.toggle('portrait', name === 'portrait');
+  stageEl.style.width = '100%';
+  const full = stageEl.offsetWidth;
+  const other = appEl.offsetHeight - stageEl.offsetHeight;
+  const avail = Math.max(200, window.innerHeight - other);
+  applyLayout(name, avail / full);
+  stageEl.style.aspectRatio = `${W} / ${H}`;
+  const w = Math.max(220, Math.min(full, avail * W / H));
+  stageEl.style.width = w + 'px';
+  timerEl.style.width = w + 'px';
+}
+
+let fitPending = false;
+function scheduleFit() {
+  if (fitPending) return;
+  fitPending = true;
+  requestAnimationFrame(() => { fitPending = false; fitStage(); });
+}
+window.addEventListener('resize', scheduleFit);
+window.addEventListener('orientationchange', () => setTimeout(fitStage, 150));
+
 buildLanes();
 resetPlayer();
+fitStage();
 showOverlay('title');
 updateHud();
 requestAnimationFrame(frame);
@@ -1479,6 +1607,9 @@ window.__saltaDrac = {
   get lives() { return lives; },
   get filled() { return filled.slice(); },
   get camZ() { return camZ; },
+  get camX() { return camX; },
+  get layout() { return { name: layoutName, W, H, HOR, CAM_H, F }; },
+  fitStage,
   player, lanes: () => lanes, startGame, input, render,
   step(seconds) { for (let t = 0; t < seconds; t += 1 / 60) update(1 / 60); },
 };

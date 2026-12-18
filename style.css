@@ -74,6 +74,7 @@ html, body {
 .stage {
   position: relative;
   width: 100%;
+  margin: 0 auto;
   aspect-ratio: 3 / 2;
   border-radius: 14px;
   overflow: hidden;
@@ -139,7 +140,7 @@ canvas {
 
 .timer {
   height: 10px;
-  margin-top: 10px;
+  margin: 10px auto 0;
   border-radius: 999px;
   background: rgba(231, 220, 195, 0.18);
   overflow: hidden;
@@ -153,33 +154,54 @@ canvas {
 }
 .timer span.low { background: linear-gradient(90deg, var(--red), var(--orange)); }
 
-.pad {
-  display: none;
-  grid-template-columns: repeat(3, 64px);
-  grid-template-rows: repeat(2, 56px);
-  gap: 8px;
-  justify-content: center;
-  margin-top: 14px;
-}
-.pad button {
-  font-size: 22px;
-  color: var(--ink);
-  background: var(--stone);
-  border: 2px solid #f6efdf;
-  border-radius: 14px;
-  touch-action: manipulation;
-}
-.pad button:active { background: var(--yellow); }
-.pad [data-dir="up"] { grid-column: 2; grid-row: 1; }
-.pad [data-dir="left"] { grid-column: 1; grid-row: 2; }
-.pad [data-dir="down"] { grid-column: 2; grid-row: 2; }
-.pad [data-dir="right"] { grid-column: 3; grid-row: 2; }
+.foot { display: flex; justify-content: center; gap: 22px; margin-top: 12px; }
 
-@media (pointer: coarse) {
-  .pad { display: grid; }
+/* Textos segons el dispositiu */
+.only-touch { display: none; }
+body.touch .only-touch { display: list-item; }
+body.touch .only-desk { display: none; }
+
+/* ---------- Mòbil i pantalles petites ---------- */
+body.touch {
+  overscroll-behavior: none;       /* sense "estirar per recarregar" */
+  -webkit-user-select: none;
+  user-select: none;
+}
+body.touch .stage { touch-action: none; }
+
+/* Al mòbil la finestra d'inici i la de final ocupen tota la pantalla,
+   i si el text no hi cap es pot desplaçar: el botó sempre és accessible. */
+body.touch .overlay {
+  position: fixed;
+  z-index: 20;
+  overflow-y: auto;
+  padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+}
+.overlay .card { margin: auto; }
+
+@media (max-width: 640px), (max-height: 520px) {
+  .app { width: 100%; padding: 6px 8px 8px; }
+  .top { margin-bottom: 6px; gap: 6px; flex-wrap: nowrap; align-items: center; }
+  .logo { font-size: 22px; white-space: nowrap; }
+  .hud { gap: 10px; }
+  .stat small { font-size: 9px; }
+  .stat b { font-size: 16px; }
+  .lives { height: 18px; }
+  .life { width: 11px; height: 14px; }
+  .stage { margin: 0 auto; border-width: 3px; border-radius: 10px; }
+  .timer { margin-top: 6px; height: 8px; }
+  .foot { margin-top: 6px; }
+  .card { padding: 16px 16px 14px; }
+  .card h2 { font-size: 24px; margin-bottom: 4px; }
+  .card p { font-size: 15px; }
+  .card ul { font-size: 14px; margin: 8px 0 12px; line-height: 1.35; }
+  .btn { font-size: 20px; padding: 12px 34px; }
 }
 
-.foot { display: flex; justify-content: center; margin-top: 12px; }
+/* mòbil horitzontal: pantalla baixa, text d'inici més curt */
+@media (max-height: 520px) {
+  .card ul li:not(.only-touch):not(.only-desk) { display: none; }
+}
 .link {
   font: inherit;
   font-size: 14px;
