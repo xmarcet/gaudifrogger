@@ -11,7 +11,7 @@
 // Unitats del món: 1 = una casella. x lateral (-6.5 .. 6.5), z cap al fons, y amunt.
 // Dues composicions: horitzontal (com a l'ordinador) i vertical (mòbil dret).
 const LAYOUTS = {
-  landscape: { W: 1200, H: 800, HOR: 175, cols: 13, camH: 4.5 },
+  landscape: { W: 1200, H: 800, HOR: 175, cols: 13 },
   // en vertical es veuen menys columnes (la càmera segueix el drac de costat)
   // i la càmera és més alta perquè les files ocupin tota l'alçada
   portrait: { W: 800, H: 1200, cols: 7.5 },
@@ -20,7 +20,8 @@ let layoutName = '';
 let W = 1200;
 let H = 800;
 let HOR = 175;                   // línia de l'horitzó a la pantalla
-const CAM_BACK = 3.5;            // distància de la càmera darrere el drac
+const CAM_BACK = 5;              // distància de la càmera darrere el drac
+const VIEW_BEHIND = 1.8;         // caselles que es veuen per darrere del drac
 let F = W * CAM_BACK / 13;       // columnes que hi caben a la fila del drac
 let CAM_H = 4.5;                 // alçada de la càmera
 const CAM_MAX_Z = 7.5;           // la càmera no s'acosta més a la façana
@@ -72,14 +73,12 @@ function applyLayout(name, ratio) {
   W = L.W;
   H = h;
   F = W * CAM_BACK / L.cols;
-  if (name === 'portrait') {
-    HOR = Math.round(H * 0.2);
-    // la fila del drac queda a un 83 % de l'alçada
-    CAM_H = (H * 0.83 - HOR) * CAM_BACK / F;
-  } else {
-    HOR = L.HOR;
-    CAM_H = L.camH;
-  }
+  HOR = name === 'portrait' ? Math.round(H * 0.2) : L.HOR;
+  // L'alçada de la càmera es tria perquè la fila de darrere del drac
+  // (fins a VIEW_BEHIND caselles enrere) quedi sencera dins la pantalla:
+  // cal veure-la per poder tirar enrere.
+  const bottom = H * 0.985;
+  CAM_H = (bottom - HOR) * (CAM_BACK - VIEW_BEHIND) / F;
   CAMX_MAX = Math.max(0, 6.5 - L.cols / 2);
   camX = clamp(camX, -CAMX_MAX, CAMX_MAX);
   canvas.width = W * DPR;
@@ -1063,7 +1062,9 @@ function drawTree() {
   for (const [x, y, rr, c] of [[-0.35, -1.85, 0.42, '#3f6a32'], [0.3, -1.9, 0.45, '#4d7a3a'], [0, -2.25, 0.5, '#5b8a3f'], [-0.1, -1.7, 0.4, '#6a9a45'], [0.4, -2.3, 0.32, '#4d7a3a']]) circle(x, y, rr, c);
 }
 
-function drawLaneItem(lane, it, behind) {
+function drawLaneItem(lane, it, back) {
+  // back = quantes files queda per darrere del drac (negatiu si és davant)
+  const behind = back > 0.01;
   const len = lane.len;
   const xc = it.x + len / 2;
   const z = lane.z;
@@ -1075,7 +1076,9 @@ function drawLaneItem(lane, it, behind) {
   const tops = !behind;
   // fora del tauler (|x| > 6.5) els objectes es veuen esvaïts
   const outside = Math.abs(xc) - len / 2 > 6.5;
-  ctx.globalAlpha = behind ? 0.4 : outside ? 0.45 : 1;
+  // la fila just de darrere es veu prou clara per poder-hi tornar
+  const fade = behind ? (back < 1.2 ? 0.8 : 0.4) : 1;
+  ctx.globalAlpha = outside ? fade * 0.45 : fade;
   switch (lane.kind) {
     case 'taxi':
       if (tops) {
@@ -1272,7 +1275,7 @@ function render() {
   for (let i = lanes.length - 1; i >= 0; i--) {
     const lane = lanes[i];
     if (lane.type !== 'sea') continue;
-    for (const it of lane.items) drawLaneItem(lane, it, lane.z < pz - 0.01);
+    for (const it of lane.items) drawLaneItem(lane, it, pz - lane.z);
   }
 
   // passeig del mig
@@ -1291,7 +1294,7 @@ function render() {
     if (lane.bike) groundQuad(z - 0.45, z + 0.45, -40, 40, 'rgba(76,140,90,0.32)');
     if (z > 1) for (let x = -24; x < 24; x += 1) groundQuad(z - 0.53, z - 0.47, x, x + 0.55, 'rgba(235,228,210,0.8)');
     dimSides(z - 0.5, z + 0.5);
-    for (const it of lane.items) drawLaneItem(lane, it, z < pz - 0.01);
+    for (const it of lane.items) drawLaneItem(lane, it, pz - z);
   }
   groundQuad(5.47, 5.53, -40, 40, '#cfc5b0');
 
